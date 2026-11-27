@@ -105,7 +105,7 @@ def allocate(assessments, attention, policy):
                       key=lambda job: (job.state != '已分派', job.state == '观察', -job.priority, job.key))
     if sum(used.values()) + remaining != policy.capacity:
         raise ArithmeticError('派发余额核对失败')
-    return Plan(tuple(resolved), policy.capacity, remaining, tuple(sorted(used.items())))
+    return Plan(tuple(resolved), policy.capacity, remaining, tuple(sorted(used.items())), policy.trigger)
 
 
 def plan_jobs(assessments, attention, capacity, mode='balanced'):

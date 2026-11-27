@@ -98,6 +98,25 @@ function renderMeasurements(card, row) {
     }
 }
 
+function renderTrial(card, row) {
+    if (!row.trial) return;
+    const trial = row.trial;
+    card.append(node('h3','当班试样排程 · '+trial['排程'],'inner-heading'));
+    const fields = node('dl',undefined,'record-fields');
+    if (trial['试样方案']) {
+        fields.append(node('dt','试样方案'),node('dd',trial['试样方案']));
+        fields.append(node('dt','先决条件'),node('dd',trial['先决条件']));
+        fields.append(node('dt','工位用量'),node('dd',trial['工位用量']));
+        fields.append(node('dt','风险'),node('dd',`${valueOf(trial['原风险'])} → ${valueOf(trial['试样风险'])}（降险 ${valueOf(trial['降险'])}）`));
+        fields.append(node('dt','跨复检线'),node('dd',valueOf(trial['跨复检线'])));
+        for (const [name,change] of Object.entries(trial['联动量测'])) fields.append(node('dt',name),node('dd',change));
+    }
+    fields.append(node('dt','排程依据'),node('dd',trial['排程依据']));
+    fields.append(node('dt','累计占用'),node('dd',trial['累计占用']));
+    fields.append(node('dt','工位余额'),node('dd',trial['工位余额']));
+    card.append(fields);
+}
+
 function showDetail() {
     const card = byId('detail-content');
     card.replaceChildren();
@@ -115,6 +134,7 @@ function showDetail() {
             showTables(card,fieldNotes);
         }
         renderMeasurements(card,currentItem);
+        renderTrial(card,currentItem);
         return;
     }
     const panel = ledger.sections[focus];
@@ -128,6 +148,25 @@ function showDetail() {
             if (ticket) inspect(ticket);
         }});
         card.append(plan);
+    }
+    if (panel.trial_ledger?.length) {
+        card.append(node('h3',panel.trial_title,'inner-heading'));
+        showTables(card,panel.trial_ledger);
+        if (panel.trial_rows?.length) {
+            const trials = node('details',undefined,'rejected');
+            trials.append(node('summary',`已排与排队试样 · ${panel.trial_rows.length} 条`));
+            showTables(trials,panel.trial_rows,{linkKey:'单号',choose: record => {
+                const ticket = ledger.rows.find(item => item.key === record['单号']);
+                if (ticket) inspect(ticket);
+            }});
+            card.append(trials);
+        }
+        if (panel.trial_skips?.length) {
+            const skipped = node('details',undefined,'rejected');
+            skipped.append(node('summary',`不参加试样 · ${panel.trial_skips.length} 条`));
+            showTables(skipped,panel.trial_skips);
+            card.append(skipped);
+        }
     }
     showTables(card,panel.records);
     if (panel.errors.length > 0) {
@@ -163,6 +202,11 @@ function redraw(data) {
     byId('capacity').value = data.capacity;
     byId('mode').value = data.mode;
     byId('kpis').replaceChildren(...data.metrics.map(item => {
+        const result = node('div',undefined,'kpi');
+        result.append(node('dt',item.label),node('dd',item.value));
+        return result;
+    }));
+    byId('trial-kpis').replaceChildren(...(data.trial_metrics ?? []).map(item => {
         const result = node('div',undefined,'kpi');
         result.append(node('dt',item.label),node('dd',item.value));
         return result;

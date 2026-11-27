@@ -57,6 +57,8 @@ input, select { border: 1px solid var(--line); border-radius: min(7px, var(--rad
 .scenario input { width: 66px; font-family: var(--font-num); }
 .scenario button { background: var(--accent); border-color: var(--accent); color: var(--button-text, #fff); font-weight: 700; }
 .register .kpis { width: 100%; display: grid; grid-template-columns: 1.2fr repeat(4, minmax(0, 1fr)); margin: var(--gap) 0; gap: 5px; }
+.register .kpis.trials { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: calc(var(--gap) * -0.5); }
+.register .kpis.trials .kpi dd { font-size: clamp(16px, 1.7vw, 34px); }
 .register .kpi { background: var(--surface); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
 .kpi dt { color: var(--quiet); font-size: 12px; line-height: 1.45; }
 .register .kpi dd { margin: 7px 0 0; font: 650 clamp(18px, 2.23vw, 51px)/1 var(--font-num); color: var(--ink); }
@@ -111,6 +113,7 @@ tr:hover td { background: var(--wash); }
     .actions { margin-block-start: 13px; }
     .work-area { padding: 5px 16px 18px; }
     .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpis.trials { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .kpi { padding: 8px 9px; }
     .scenario { padding: 10px; gap: 7px; }
     .scenario input { width: 52px; }
@@ -124,6 +127,7 @@ tr:hover td { background: var(--wash); }
     .register .masthead { padding: 18px 16px 11px; min-height: auto; }
     .register .work-area { padding: 5px 16px 16px; }
     .register .kpis { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .register .kpis.trials { grid-template-columns: repeat(3, minmax(0,1fr)); }
     .register .kpi { padding: 8px 9px; }
     .register .filters input { width: 100%; }
     .register .statusbar { margin-inline: 16px; }
@@ -147,6 +151,7 @@ tr:hover td { background: var(--wash); }
 @media (min-width: 1000px) {
   .register .work-area { display: flex; flex-direction: column; }
   .register .kpis { order: -1; margin-block: 0 12px; }
+  .register .kpis.trials { order: -1; margin-block: 0 12px; }
   .register .scenario { margin-bottom: 14px; }
   .register .queue .table-scroll { max-height: 378px; }
   .register .queue tbody tr:nth-child(even) { background: #f1f6fe; }

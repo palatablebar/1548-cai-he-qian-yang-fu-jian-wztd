@@ -14,7 +14,7 @@ AI/ML · 传统ML · 中型
 | M4 | 签样分类 | 训练及可重复推断 | `src/proofswatch/proof_bayes/service.py` | `tests/test_proof_bayes.py` |
 | M5 | 色样核验 | 回放误差及可信区间 | `src/proofswatch/impression_reliability/service.py` | `tests/test_impression_reliability.py` |
 | M6 | 基材变化 | 差异定位和外推审查 | `src/proofswatch/supplier_cast/service.py` | `tests/test_supplier_cast.py` |
-| M7 | 复扫分派 | 硬规则与额度分配 | `src/proofswatch/swatch_rescan/service.py` | `tests/test_swatch_rescan.py` |
+| M7 | 复扫分派 | 硬规则与额度分配，正式复扫后的试样排程 | `src/proofswatch/swatch_rescan/service.py` `src/proofswatch/swatch_rescan/trials.py` | `tests/test_swatch_rescan.py` `tests/test_trial_schedule.py` |
 | M8 | 签样落款 | 单据及额度证据 | `src/proofswatch/signoff_slip/service.py` | `tests/test_signoff_slip.py` |
 
 ## 深度登记
@@ -30,3 +30,7 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/proofswatch/impression_reliability/service.py` | `tests/test_impression_reliability.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/proofswatch/proof_bayes/service.py` | `tests/test_proof_bayes.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/proofswatch/proof_bayes/service.py` | `tests/test_proof_bayes.py::test_mismatched_model_input_version_fails` |
+| TRAP-55 | 试样方案超训练域或抬升风险 | 一律不入排，保留原因 | `src/proofswatch/swatch_rescan/trials.py` | `tests/test_trial_schedule.py::test_out_of_domain_and_rising_plans_are_excluded` |
+| TRAP-56 | 暂停与人工判读票混入试样 | 先排除这两类，再排试样 | `src/proofswatch/swatch_rescan/trials.py` | `tests/test_trial_schedule.py::test_paused_and_manual_tickets_never_enter_trials` |
+| TRAP-57 | 工位吃紧 | 达线票优先降到复检线下，余量再压低全班风险 | `src/proofswatch/swatch_rescan/trials.py` | `tests/test_trial_schedule.py::test_tight_capacity_prefers_tickets_crossing_the_line` |
+| TRAP-58 | 同批换序重跑 | 试样排程与占用保持一致 | `src/proofswatch/swatch_rescan/trials.py` | `tests/test_trial_schedule.py::test_reordered_batch_keeps_the_same_schedule` |

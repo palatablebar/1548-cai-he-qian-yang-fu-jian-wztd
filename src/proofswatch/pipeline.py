@@ -9,6 +9,7 @@ from .proof_bayes import service as model_service
 from .impression_reliability import service as calibration_service
 from .supplier_cast import service as monitor_service
 from .swatch_rescan import service as dispatch_service
+from .swatch_rescan import trials as trial_service
 from .signoff_slip import service as audit_service
 from .press_shifts import contracts as window_contract
 
@@ -48,6 +49,36 @@ def open_fixture(path=PRESET):
 def stage_at(index, details, records, issues=()):
     code, title = MODULES[index]
     return {'key': code, 'title': title, 'summary': details, 'records': list(records), 'errors': list(issues)}
+
+
+MEASURE_LABELS = {'cyan_shift': ('青版密度偏差', '0.01D'),
+ 'magenta_shift': ('品红密度偏差', '0.01D'),
+ 'register_um': ('套准偏差', 'μm'),
+ 'moisture': ('纸张含水率', '0.1%'),
+ 'ink_c': ('油墨温度', '℃'),
+ 'image_blocks': ('版面高密度块', '块')}
+
+
+def readable_trial(entry, labels):
+    if entry is None:
+        return None
+    result = dict(entry)
+    readings = result.get('联动量测')
+    if readings is not None:
+        result['联动量测'] = {labels.get(name, (name,))[0]: f'{series["原值"]} → {series["替换值"]}'
+                             for name, series in readings.items()}
+    return result
+
+
+def trial_panel_rows(entries):
+    rows = []
+    for entry in entries:
+        row = dict(entry)
+        readings = row.pop('联动量测', None)
+        if readings:
+            row['联动量测'] = '、'.join(f'{name} {change}' for name, change in readings.items())
+        rows.append(row)
+    return rows
 
 
 def rows_for(plan, scored, vectors):
@@ -135,6 +166,32 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     features_glance = feature_service.feature_evidence(state) + feature_service.measure_review(features)
     weight_rows = [{'量测': key, '取值': value} for key, value in kernel.evidence]
     ignored = [issue.evidence() for issue in intake.issues]
+    labels = MEASURE_LABELS
+    # Compare interventions against frozen features, model and calibration;
+    # scenario estimates never overwrite the base ticket or its decision.
+    def estimate(vector):
+        return calibration_service.check_point(model_service.predict_one(kernel, vector), fitted_calibration).estimate
+
+    for row in row_list:
+        current = vectors[row['key']]
+        row['alternatives'] = feature_service.render_interventions(current, state, estimate)
+        row['joint_experiments'] = feature_service.render_joint_experiments(current,state,estimate)
+    # Trials lease the units the formal plan leaves unused. They only compare
+    # scenarios against the frozen model and never rewrite a ticket's decision.
+    trials = trial_service.plan_trials(row_list, allocation.balance, cutoff=allocation.trigger)
+    for row in row_list:
+        row['trial'] = readable_trial(trials.lookup(row['key']), labels)
+    trial_rows = trial_panel_rows(readable_trial(row, labels) for row in trials.evidence())
+    trial_skips = trials.skipped_evidence()
+    trial_ledger = trials.ledger(capacity, capacity - allocation.balance)
+    trial_counts = trials.counts()
+    trial_metrics = [
+        {'label': '试样可用工位', 'value': trials.capacity},
+        {'label': '试样已排', 'value': trial_counts['已排']},
+        {'label': '其中跨复检线', 'value': trial_counts['跨复检线']},
+        {'label': '试样占用', 'value': trials.used},
+        {'label': '试样工位余额', 'value': trials.balance},
+    ]
     details = [
         stage_at(0, f'接收 {intake.source_rows} 条，采用 {len(intake.entries)} 条', intake_service.preliminary_evidence(intake), ignored),
         stage_at(1, f'拟合 {len(windows.train)} 条，校准 {len(windows.calibration)} 条，回放 {len(windows.replay)} 条', cohort_service.window_evidence(windows) + cohort_service.readiness_evidence(windows, as_of)),
@@ -142,34 +199,26 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
         stage_at(3, kernel.name, weight_rows + model_service.inspection_rows(kernel, features) + comparison_rows(scored)),
         stage_at(4, f'{fitted_calibration.method} · {performance.status} · {performance.count} 条回放实绩', calibration_service.calibration_evidence(performance) + [overtime] + sector),
         stage_at(5, f'{drift.status} · {len(drift.domain)} 张单据需外推判读', monitor_service.shift_evidence(drift, coverage) + operating_shift),
-        stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位', dispatch_service.action_evidence(allocation) + dispatch_service.operating_group(checked_live, allocation)),
+        stage_at(6, f'本班占用 {allocation.capacity-allocation.balance} / {allocation.capacity} 个工位单位 · 试样另排 {len(trials.scheduled())} 张',
+                 dispatch_service.action_evidence(allocation) + dispatch_service.operating_group(checked_live, allocation)),
         stage_at(7, f'处置凭证 {closed.stamp} · 额度守恒', audit_service.reconciliation_evidence(closed) + field_evidence['执行业务单']),
     ]
     details[6]['operating_rows'] = operating_rows
     details[6]['operating_title'] = '色块复检安排'
+    details[6]['trial_rows'] = trial_rows
+    details[6]['trial_skips'] = trial_skips
+    details[6]['trial_title'] = '当班试样排程'
+    details[6]['trial_ledger'] = trial_ledger
     points = [{'label': row['key'], 'value': row['estimate'], 'state': row['state'], 'zone': row['zone'],
                'upper': row['interval'], 'cost': row['cost']} for row in sorted(row_list, key=lambda row: row['key'])]
-    def estimate(vector):
-        return calibration_service.check_point(model_service.predict_one(kernel, vector), fitted_calibration).estimate
-
-    # Compare interventions against frozen features, model and calibration;
-    # scenario estimates never overwrite the base ticket or its decision.
-    for row in row_list:
-        current = vectors[row['key']]
-        row['alternatives'] = feature_service.render_interventions(current, state, estimate)
-        row['joint_experiments'] = feature_service.render_joint_experiments(current,state,estimate)
     details[7]['records'].extend(audit_service.site_checklist(row_list))
     details[7]['records'].extend(audit_service.intervention_summary(row_list))
     overview_report = {'capacity' : capacity, 'mode': mode, 'as_of': as_of, 'sample_hash': closed.batch_hash,
               'policy_hash': closed.policy_hash, 'feature_stamp': state.fingerprint,
               'model': kernel.name, 'run_id': closed.stamp, 'object_name': DISPLAY['object_name'],
               'unit': DISPLAY['unit'], 'sections': details, 'flow_counts': list(states.items()),
-              'measures': {'cyan_shift': ('青版密度偏差', '0.01D'),
- 'magenta_shift': ('品红密度偏差', '0.01D'),
- 'register_um': ('套准偏差', 'μm'),
- 'moisture': ('纸张含水率', '0.1%'),
- 'ink_c': ('油墨温度', '℃'),
- 'image_blocks': ('版面高密度块', '块')}, 'metrics': overview, 'performance': replay_metrics(performance), 'rows': row_list, 'series': points}
+              'trial_metrics': trial_metrics, 'trial_summary': trial_counts,
+              'measures': MEASURE_LABELS, 'metrics': overview, 'performance': replay_metrics(performance), 'rows': row_list, 'series': points}
     return overview_report
 
 
